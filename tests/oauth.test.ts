@@ -13,6 +13,7 @@ import {
   generatePkcePair,
   loginOAuthMcp,
   parseResourceMetadataHeader,
+  refreshOAuthTokenFile,
   type SavedOAuthTokenFile,
 } from '../src/eval/oauth.js';
 
@@ -95,6 +96,28 @@ describe('MCP OAuth 2.1 PKCE + Dynamic Client Registration login', () => {
           const params = new URLSearchParams(
             Buffer.concat(chunks).toString('utf8'),
           );
+          const grantType = params.get('grant_type');
+          if (grantType === 'refresh_token') {
+            if (
+              params.get('client_id') !== issuedClientId ||
+              params.get('refresh_token') !== 'oauth_live_refresh_token_abc'
+            ) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'invalid_grant' }));
+              return;
+            }
+            res.setHeader('content-type', 'application/json');
+            res.end(
+              JSON.stringify({
+                access_token: 'oauth_refreshed_access_token_999',
+                refresh_token: 'oauth_rotated_refresh_token_999',
+                token_type: 'Bearer',
+                expires_in: 3600,
+              }),
+            );
+            return;
+          }
+
           const verifier = params.get('code_verifier') ?? '';
           const computedChallenge = createHash('sha256')
             .update(verifier)
@@ -200,6 +223,10 @@ describe('MCP OAuth 2.1 PKCE + Dynamic Client Registration login', () => {
 
       const fileStat = await stat(tokenFile);
       expect(fileStat.mode & 0o777).toBe(0o600);
+
+      const refreshed = await refreshOAuthTokenFile(tokenFile, saved);
+      expect(refreshed.access_token).toBe('oauth_refreshed_access_token_999');
+      expect(refreshed.refresh_token).toBe('oauth_rotated_refresh_token_999');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

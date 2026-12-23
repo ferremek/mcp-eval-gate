@@ -477,3 +477,81 @@ export async function loginOAuthMcp(
     });
   }
 }
+
+export async function refreshOAuthTokenFile(
+  tokenFilePath: string,
+  current: SavedOAuthTokenFile,
+): Promise<SavedOAuthTokenFile> {
+  if (!current.refresh_token || !current.token_endpoint || !current.client_id) {
+    throw new Error(
+      `OAuth token in "${tokenFilePath}" has expired and cannot be refreshed automatically. Run "mcp-eval-gate login" again.`,
+    );
+  }
+
+  const form = new URLSearchParams();
+  form.set('grant_type', 'refresh_token');
+  form.set('refresh_token', current.refresh_token);
+  form.set('client_id', current.client_id);
+  if (current.resource) {
+    form.set('resource', current.resource);
+  }
+  if (current.scope) {
+    form.set('scope', current.scope);
+  }
+
+  const res = await fetch(current.token_endpoint, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      accept: 'application/json',
+    },
+    body: form.toString(),
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(
+      `OAuth token refresh failed (${res.status}): ${body.slice(0, 300)}. Run "mcp-eval-gate login" again.`,
+    );
+  }
+
+  const data = (await res.json()) as {
+    readonly access_token?: string;
+    readonly token_type?: string;
+    readonly refresh_token?: string;
+    readonly expires_in?: number;
+    readonly scope?: string;
+  };
+
+  if (!data.access_token) {
+    throw new Error('OAuth refresh response missing access_token.');
+  }
+
+  const expiresAt =
+    typeof data.expires_in === 'number'
+      ? new Date(Date.now() + data.expires_in * 1000).toISOString()
+      : undefined;
+
+  const updated: SavedOAuthTokenFile = {
+    access_token: data.access_token,
+    token_type: data.token_type ?? current.token_type ?? 'Bearer',
+    ...(data.refresh_token ?? current.refresh_token
+      ? { refresh_token: data.refresh_token ?? current.refresh_token }
+      : {}),
+    ...(expiresAt ? { expires_at: expiresAt } : {}),
+    ...(data.scope ?? current.scope
+      ? { scope: data.scope ?? current.scope }
+      : {}),
+    resource: current.resource,
+    client_id: current.client_id,
+    token_endpoint: current.token_endpoint,
+    obtained_at: new Date().toISOString(),
+  };
+
+  await writeFile(tokenFilePath, `${JSON.stringify(updated, null, 2)}\n`, {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  await chmod(tokenFilePath, 0o600);
+  return updated;
+}

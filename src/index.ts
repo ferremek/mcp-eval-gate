@@ -56,6 +56,7 @@ export {
   generatePkcePair,
   loginOAuthMcp,
   parseResourceMetadataHeader,
+  refreshOAuthTokenFile,
   registerDynamicClient,
   type AuthorizationServerMetadata,
   type DiscoveredOAuthConfig,

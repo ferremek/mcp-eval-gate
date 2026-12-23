@@ -4,6 +4,10 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import {
+  refreshOAuthTokenFile,
+  type SavedOAuthTokenFile,
+} from './oauth.js';
 import type {
   HttpServerConfig,
   ServerLaunchConfig,
@@ -59,6 +63,26 @@ export async function loadBearerToken(
     const trimmed = raw.trim();
     if (trimmed.startsWith('{')) {
       const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      const expiresAt =
+        typeof parsed.expires_at === 'string'
+          ? Date.parse(parsed.expires_at)
+          : Number.NaN;
+      const isExpiringSoon =
+        Number.isFinite(expiresAt) && expiresAt <= Date.now() + 60_000;
+
+      if (
+        isExpiringSoon &&
+        typeof parsed.refresh_token === 'string' &&
+        typeof parsed.token_endpoint === 'string' &&
+        typeof parsed.client_id === 'string'
+      ) {
+        const refreshed = await refreshOAuthTokenFile(
+          absPath,
+          parsed as unknown as SavedOAuthTokenFile,
+        );
+        return refreshed.access_token;
+      }
+
       const candidate =
         parsed.access_token ?? parsed.token ?? parsed.bearer_token;
       if (typeof candidate === 'string' && candidate.trim().length > 0) {
