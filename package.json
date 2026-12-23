@@ -1,0 +1,71 @@
+{
+  "name": "mcp-eval-gate",
+  "version": "0.1.0",
+  "description": "Deterministic action gates, holdout evals, and model-swap benchmarks for MCP servers",
+  "license": "MIT",
+  "author": {
+    "name": "Ferre Mekelenkamp",
+    "url": "https://ferre.dev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ferremek/mcp-eval-gate.git"
+  },
+  "homepage": "https://github.com/ferremek/mcp-eval-gate#readme",
+  "bugs": {
+    "url": "https://github.com/ferremek/mcp-eval-gate/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "evals",
+    "benchmarks",
+    "guardrails",
+    "authorization",
+    "security",
+    "ci"
+  ],
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "bin": {
+    "mcp-eval-gate": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "tsx scripts/check.ts",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "eval:run": "tsx src/cli.ts run --suite examples/ops-mcp-server/eval-suite.ts --mock",
+    "eval:compare": "tsx src/cli.ts compare --suite examples/ops-mcp-server/eval-suite.ts --models claude-sonnet-4-eu,small-open-model-v1 --mock"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

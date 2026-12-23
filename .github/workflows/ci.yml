@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run shared check runner (typecheck, tests, architecture invariants, build, eval gate)
+        run: npm run check
+
+      - name: Upload eval verification artifacts (always, including green runs)
+        if: always() && matrix.node-version == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-eval-gate-artifacts
+          path: .eval-out/check
+          if-no-files-found: warn
+
+      - name: Generate model-swap diff summary
+        if: matrix.node-version == 22
+        run: |
+          npx tsx src/cli.ts compare \
+            --suite examples/ops-mcp-server/eval-suite.ts \
+            --models claude-sonnet-4-eu,small-open-model-v1 \
+            --mock \
+            --markdown >> "$GITHUB_STEP_SUMMARY"
