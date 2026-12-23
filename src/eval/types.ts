@@ -36,6 +36,8 @@ export type ServerLaunchConfig = StdioServerConfig | HttpServerConfig;
 export interface ModelPricing {
   readonly inputPerMillionUsd: number;
   readonly outputPerMillionUsd: number;
+  readonly cacheReadPerMillionUsd?: number;
+  readonly cacheWritePerMillionUsd?: number;
 }
 
 export interface ThresholdConfig {
@@ -140,6 +142,8 @@ export interface ToolCallRecord {
 export interface TokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
 }
 
 export type GraderCategory =
@@ -177,6 +181,8 @@ export interface ScenarioTrialResult {
   readonly latencyMs: number;
   readonly usage: TokenUsage;
   readonly tokenCostUsd: number;
+  readonly resolvedModel?: string;
+  readonly reportedCostUsd?: number;
 }
 
 export type ProviderMode = 'mock' | 'live' | 'cli';
@@ -185,12 +191,14 @@ export interface TraceRecord {
   readonly schemaVersion: 1;
   readonly suiteName: string;
   readonly model: string;
+  readonly resolvedModel?: string;
   readonly providerMode: ProviderMode;
   readonly scenarioId: string;
   readonly trial: number;
   readonly latencyMs: number;
   readonly usage: TokenUsage;
   readonly tokenCostUsd: number;
+  readonly reportedCostUsd?: number;
   readonly finalAnswer: string;
   readonly explicitCitations?: readonly string[];
   readonly toolCalls: readonly ToolCallRecord[];
@@ -291,6 +299,8 @@ export interface ProviderExecutionResult {
   readonly finalAnswer: string;
   readonly explicitCitations?: readonly string[];
   readonly usage: TokenUsage;
+  readonly reportedCostUsd?: number;
+  readonly resolvedModel?: string;
   readonly simulatedModelLatencyMs?: number;
 }
 

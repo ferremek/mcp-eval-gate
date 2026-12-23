@@ -207,6 +207,7 @@ export function formatRunReport(
     ['Auth & Tenant Isolation', authLabel],
     ['Citation Grounding', formatPct(m.citationGroundingRate)],
     ['p95 Latency', formatMs(m.p95LatencyMs)],
+    ['Token Cost (total)', formatUsd(m.totalTokenCostUsd)],
     ['Cost / Accepted Result', formatUsd(m.costPerAcceptedResultUsd)],
   ];
   if (m.toolSurface) {
@@ -339,6 +340,12 @@ export function formatComparisonReport(
       formatMs(b.p95LatencyMs),
       formatMs(k.p95LatencyMs),
       formatDeltaMs(b.p95LatencyMs, k.p95LatencyMs, c),
+    ],
+    [
+      'Token Cost (total)',
+      formatUsd(b.totalTokenCostUsd),
+      formatUsd(k.totalTokenCostUsd),
+      formatDeltaUsd(b.totalTokenCostUsd, k.totalTokenCostUsd, c),
     ],
     [
       'Cost / Accepted Result',

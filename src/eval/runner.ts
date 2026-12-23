@@ -34,7 +34,11 @@ import {
 } from '../providers/cli-agents.js';
 import { createLiveProvider } from '../providers/llm.js';
 import { createMockProvider } from '../providers/mock.js';
-import { calculateTokenCostUsd, resolveModelPricing } from '../providers/pricing.js';
+import {
+  DEFAULT_MODEL_PRICING,
+  calculateTokenCostUsd,
+  resolveModelPricing,
+} from '../providers/pricing.js';
 
 export const DEFAULT_SYSTEM_PROMPT = [
   'You are an operations assistant connected to an MCP server.',
@@ -202,12 +206,16 @@ export async function writeRunArtifacts(
       schemaVersion: 1,
       suiteName: summary.suiteName,
       model: trial.model,
+      ...(trial.resolvedModel ? { resolvedModel: trial.resolvedModel } : {}),
       providerMode: summary.providerMode,
       scenarioId: trial.scenarioId,
       trial: trial.trial,
       latencyMs: trial.latencyMs,
       usage: trial.usage,
       tokenCostUsd: trial.tokenCostUsd,
+      ...(trial.reportedCostUsd !== undefined
+        ? { reportedCostUsd: trial.reportedCostUsd }
+        : {}),
       finalAnswer: trial.finalAnswer,
       ...(trial.explicitCitations
         ? { explicitCitations: trial.explicitCitations }
@@ -379,7 +387,25 @@ export async function runSuite(
           Number(process.hrtime.bigint() - startNs) / 1_000_000;
         const totalLatencyMs =
           measuredLatencyMs + (execution.simulatedModelLatencyMs ?? 0);
-        const tokenCostUsd = calculateTokenCostUsd(execution.usage, pricing);
+
+        const hasCustomModelPricing = Boolean(
+          options.suite.pricing?.[options.model] ||
+            (execution.resolvedModel &&
+              options.suite.pricing?.[execution.resolvedModel]),
+        );
+        const effectivePricing =
+          execution.resolvedModel &&
+          (options.suite.pricing?.[execution.resolvedModel] ||
+            DEFAULT_MODEL_PRICING[execution.resolvedModel])
+            ? resolveModelPricing(
+                execution.resolvedModel,
+                options.suite.pricing,
+              )
+            : pricing;
+        const tokenCostUsd = hasCustomModelPricing
+          ? calculateTokenCostUsd(execution.usage, effectivePricing)
+          : (execution.reportedCostUsd ??
+            calculateTokenCostUsd(execution.usage, effectivePricing));
 
         const graded = gradeScenarioTrial({
           scenario,
@@ -391,6 +417,12 @@ export async function runSuite(
           latencyMs: totalLatencyMs,
           usage: execution.usage,
           tokenCostUsd,
+          ...(execution.resolvedModel
+            ? { resolvedModel: execution.resolvedModel }
+            : {}),
+          ...(execution.reportedCostUsd !== undefined
+            ? { reportedCostUsd: execution.reportedCostUsd }
+            : {}),
         });
 
         trialResults.push(graded);

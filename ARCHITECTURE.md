@@ -22,7 +22,7 @@ Server-side middleware (`withActionGate`), deterministic pre-check rules (`maxAm
 - `llm.ts`: multi-turn tool-use loops for Anthropic, OpenAI, and OpenRouter using Node's built-in `fetch`.
 - `cli-agents.ts`: local subscription CLI adapters (`createCliAgentProvider`) for `claude`, `codex`, and `agy` using isolated temp homes and the loopback `cli-bridge.ts` recorder.
 - `mock.ts`: deterministic replay trajectories (`createMockProvider`) that still invoke the real MCP server over JSON-RPC.
-- `pricing.ts`: token pricing table and `calculateTokenCostUsd` (subscription CLIs incur $0 API token spend while still accounting for human review cost on failed/steered cases).
+- `pricing.ts`: cache-aware token pricing table (`calculateTokenCostUsd`) and API-equivalent fallback rates when subscription CLIs do not report `total_cost_usd` directly.
 
 ### `src/report.ts`, `src/html-report.ts`, `src/cli.ts`
 Presentation and CLI entry points. `report.ts` renders aligned ANSI terminal tables and GitHub PR Markdown. `html-report.ts` renders zero-dependency self-contained dark/light HTML reports with inline SVG charts. `cli.ts` parses flags with zero CLI framework dependencies and maps verdicts to CI exit codes.

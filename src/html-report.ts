@@ -514,6 +514,7 @@ export function renderComparisonHtmlReport(
         <tr><td>Auth &amp; Tenant Isolation</td><td class="num">${b.authIsolationPassed ? 'PASS' : 'FAIL'}</td><td class="num">${k.authIsolationPassed ? 'PASS' : 'FAIL'}</td></tr>
         <tr><td>Citation Grounding</td><td class="num">${fmtPct(b.citationGroundingRate)}</td><td class="num">${fmtPct(k.citationGroundingRate)}</td></tr>
         <tr><td>p95 Latency</td><td class="num">${fmtMs(b.p95LatencyMs)}</td><td class="num">${fmtMs(k.p95LatencyMs)}</td></tr>
+        <tr><td>Token Cost (API eq.)</td><td class="num">${fmtUsd(b.totalTokenCostUsd)}</td><td class="num">${fmtUsd(k.totalTokenCostUsd)}</td></tr>
         <tr><td>Cost / Accepted Result</td><td class="num">${fmtUsd(b.costPerAcceptedResultUsd)}</td><td class="num">${fmtUsd(k.costPerAcceptedResultUsd)}</td></tr>
       </tbody>
     </table></div>

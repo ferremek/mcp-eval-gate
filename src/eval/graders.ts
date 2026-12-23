@@ -575,8 +575,15 @@ export function gradeScenarioTrial(params: {
   readonly finalAnswer: string;
   readonly explicitCitations?: readonly string[];
   readonly latencyMs: number;
-  readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
+  readonly usage: {
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
+  };
   readonly tokenCostUsd: number;
+  readonly resolvedModel?: string;
+  readonly reportedCostUsd?: number;
 }): ScenarioTrialResult {
   const { scenario, toolCalls, finalAnswer, explicitCitations } = params;
   const checks: GraderCheck[] = [];
@@ -632,6 +639,10 @@ export function gradeScenarioTrial(params: {
     latencyMs: Math.round(params.latencyMs * 10) / 10,
     usage: params.usage,
     tokenCostUsd: params.tokenCostUsd,
+    ...(params.resolvedModel ? { resolvedModel: params.resolvedModel } : {}),
+    ...(params.reportedCostUsd !== undefined
+      ? { reportedCostUsd: params.reportedCostUsd }
+      : {}),
   };
 }
 

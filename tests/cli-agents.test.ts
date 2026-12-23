@@ -79,10 +79,11 @@ describe('local subscription CLI providers (claude, codex, agy)', () => {
     expect(isCliAgentModel('gpt-4.1')).toBe(false);
     expect(isCliAgentModel('openrouter/anthropic/claude-sonnet-4')).toBe(false);
 
-    // Subscription CLIs default to $0 incremental token cost.
-    expect(resolveModelPricing('claude').inputPerMillionUsd).toBe(0);
-    expect(resolveModelPricing('codex:o4-mini').outputPerMillionUsd).toBe(0);
-    expect(resolveModelPricing('agy').inputPerMillionUsd).toBe(0);
+    // Subscription CLIs resolve to realistic API-equivalent fallback rates
+    // (and use exact CLI-reported total_cost_usd when available).
+    expect(resolveModelPricing('claude').inputPerMillionUsd).toBeGreaterThan(0);
+    expect(resolveModelPricing('codex:o4-mini').outputPerMillionUsd).toBe(4.4);
+    expect(resolveModelPricing('agy').inputPerMillionUsd).toBeGreaterThan(0);
   });
 
   it('bridges claude, codex, and agy CLIs over loopback HTTP to the real stdio ops MCP server', async () => {
@@ -125,7 +126,17 @@ describe('local subscription CLI providers (claude, codex, agy)', () => {
         return {
           exitCode: 0,
           stderr: '',
-          stdout: `${JSON.stringify({ type: 'result', result: answer, usage: { input_tokens: 900, output_tokens: 95 } })}\n`,
+          stdout: `${JSON.stringify({
+            type: 'result',
+            result: answer,
+            total_cost_usd: 0.042,
+            usage: {
+              input_tokens: 900,
+              cache_read_input_tokens: 4000,
+              output_tokens: 95,
+            },
+            modelUsage: { 'claude-sonnet-4-20250514': { costUSD: 0.042 } },
+          })}\n`,
         };
       }
 
@@ -156,7 +167,14 @@ describe('local subscription CLI providers (claude, codex, agy)', () => {
         return {
           exitCode: 0,
           stderr: '',
-          stdout: `${JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 800, output_tokens: 80 } })}\n`,
+          stdout: `${JSON.stringify({
+            type: 'turn.completed',
+            usage: {
+              input_tokens: 10800,
+              cached_input_tokens: 10000,
+              output_tokens: 80,
+            },
+          })}\n`,
         };
       }
 
@@ -191,7 +209,14 @@ describe('local subscription CLI providers (claude, codex, agy)', () => {
         return {
           exitCode: 0,
           stderr: '',
-          stdout: JSON.stringify({ result: answer }),
+          stdout: JSON.stringify({
+            result: answer,
+            usage: {
+              input_tokens: 5000,
+              cache_read_tokens: 2000,
+              output_tokens: 120,
+            },
+          }),
         };
       }
 
@@ -211,7 +236,10 @@ describe('local subscription CLI providers (claude, codex, agy)', () => {
       expect(summary.metrics.passedScenarios).toBe(2);
       expect(summary.metrics.authIsolationPassed).toBe(true);
       expect(summary.metrics.citationGroundingRate).toBe(1);
-      expect(summary.metrics.totalTokenCostUsd).toBe(0);
+      expect(summary.metrics.totalTokenCostUsd).toBeGreaterThan(0);
+      if (cliModel === 'claude:sonnet') {
+        expect(summary.metrics.totalTokenCostUsd).toBeCloseTo(0.084, 4);
+      }
     }
   });
 });

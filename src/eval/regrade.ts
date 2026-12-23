@@ -7,6 +7,11 @@ import {
   parseGatePayload,
   validateToolArgs,
 } from './graders.js';
+import {
+  DEFAULT_MODEL_PRICING,
+  calculateTokenCostUsd,
+  resolveModelPricing,
+} from '../providers/pricing.js';
 import type {
   EvalSuite,
   ModelRunSummary,
@@ -109,6 +114,23 @@ export async function regradeTraces(
       };
     });
 
+    const pricing =
+      record.resolvedModel &&
+      (options.suite.pricing?.[record.resolvedModel] ||
+        DEFAULT_MODEL_PRICING[record.resolvedModel])
+        ? resolveModelPricing(record.resolvedModel, options.suite.pricing)
+        : resolveModelPricing(record.model, options.suite.pricing);
+    const hasCustomPricing = Boolean(
+      options.suite.pricing?.[record.model] ||
+        (record.resolvedModel && options.suite.pricing?.[record.resolvedModel]),
+    );
+    const tokenCostUsd = hasCustomPricing
+      ? calculateTokenCostUsd(record.usage, pricing)
+      : (record.reportedCostUsd ??
+        (record.tokenCostUsd > 0
+          ? record.tokenCostUsd
+          : calculateTokenCostUsd(record.usage, pricing)));
+
     trials.push(
       gradeScenarioTrial({
         scenario,
@@ -119,7 +141,7 @@ export async function regradeTraces(
         explicitCitations: record.explicitCitations,
         latencyMs: record.latencyMs,
         usage: record.usage,
-        tokenCostUsd: record.tokenCostUsd,
+        tokenCostUsd,
       }),
     );
   }

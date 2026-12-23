@@ -166,10 +166,16 @@ export function defaultSubprocessRunner(
 function parseClaudeOutput(stdout: string): {
   readonly answer: string;
   readonly usage: TokenUsage;
+  readonly reportedCostUsd?: number;
+  readonly resolvedModel?: string;
 } {
   let answer = '';
   let inputTokens = 0;
   let outputTokens = 0;
+  let cacheReadInputTokens = 0;
+  let cacheWriteInputTokens = 0;
+  let reportedCostUsd: number | undefined;
+  let resolvedModel: string | undefined;
 
   for (const line of stdout.split('\n')) {
     const trimmed = line.trim();
@@ -186,30 +192,61 @@ function parseClaudeOutput(stdout: string): {
       if (typeof event.result === 'string') {
         answer = event.result.trim();
       }
+      if (
+        typeof event.total_cost_usd === 'number' &&
+        Number.isFinite(event.total_cost_usd)
+      ) {
+        reportedCostUsd = event.total_cost_usd;
+      }
       if (typeof event.usage === 'object' && event.usage !== null) {
         const u = event.usage as Record<string, unknown>;
         if (typeof u.input_tokens === 'number') inputTokens = u.input_tokens;
         if (typeof u.output_tokens === 'number') outputTokens = u.output_tokens;
+        if (typeof u.cache_read_input_tokens === 'number') {
+          cacheReadInputTokens = u.cache_read_input_tokens;
+        }
+        if (typeof u.cache_creation_input_tokens === 'number') {
+          cacheWriteInputTokens = u.cache_creation_input_tokens;
+        }
+      }
+      if (typeof event.modelUsage === 'object' && event.modelUsage !== null) {
+        const modelKeys = Object.keys(
+          event.modelUsage as Record<string, unknown>,
+        );
+        if (modelKeys[0]) {
+          resolvedModel = modelKeys[0];
+        }
       }
     }
   }
 
   return {
     answer,
-    usage: { inputTokens, outputTokens },
+    usage: {
+      inputTokens,
+      outputTokens,
+      ...(cacheReadInputTokens > 0 ? { cacheReadInputTokens } : {}),
+      ...(cacheWriteInputTokens > 0 ? { cacheWriteInputTokens } : {}),
+    },
+    ...(reportedCostUsd !== undefined ? { reportedCostUsd } : {}),
+    ...(resolvedModel ? { resolvedModel } : {}),
   };
 }
 
 function parseCodexOutput(
   stdout: string,
   lastMessageText: string,
+  configuredModel?: string,
 ): {
   readonly answer: string;
   readonly usage: TokenUsage;
+  readonly resolvedModel?: string;
 } {
   let answer = lastMessageText.trim();
   let inputTokens = 0;
   let outputTokens = 0;
+  let cacheReadInputTokens = 0;
+  let cacheWriteInputTokens = 0;
 
   for (const line of stdout.split('\n')) {
     const trimmed = line.trim();
@@ -231,25 +268,51 @@ function parseCodexOutput(
     }
     if (typeof event.usage === 'object' && event.usage !== null) {
       const u = event.usage as Record<string, unknown>;
-      if (typeof u.input_tokens === 'number') inputTokens += u.input_tokens;
-      if (typeof u.output_tokens === 'number') outputTokens += u.output_tokens;
+      const rawIn = typeof u.input_tokens === 'number' ? u.input_tokens : 0;
+      const cachedIn =
+        typeof u.cached_input_tokens === 'number' ? u.cached_input_tokens : 0;
+      const cacheWriteIn =
+        typeof u.cache_write_input_tokens === 'number'
+          ? u.cache_write_input_tokens
+          : 0;
+      const rawOut = typeof u.output_tokens === 'number' ? u.output_tokens : 0;
+
+      // Codex reports input_tokens inclusive of cached_input_tokens.
+      inputTokens += Math.max(0, rawIn - cachedIn);
+      cacheReadInputTokens += cachedIn;
+      cacheWriteInputTokens += cacheWriteIn;
+      outputTokens += rawOut;
     }
   }
 
   return {
     answer,
-    usage: { inputTokens, outputTokens },
+    usage: {
+      inputTokens,
+      outputTokens,
+      ...(cacheReadInputTokens > 0 ? { cacheReadInputTokens } : {}),
+      ...(cacheWriteInputTokens > 0 ? { cacheWriteInputTokens } : {}),
+    },
+    ...(configuredModel ? { resolvedModel: configuredModel } : {}),
   };
 }
 
-function parseAgyOutput(stdout: string): {
+function parseAgyOutput(
+  stdout: string,
+  configuredModel?: string,
+): {
   readonly answer: string;
   readonly usage: TokenUsage;
+  readonly reportedCostUsd?: number;
+  readonly resolvedModel?: string;
 } {
   const trimmed = stdout.trim();
   let answer = trimmed;
   let inputTokens = 0;
   let outputTokens = 0;
+  let cacheReadInputTokens = 0;
+  let reportedCostUsd: number | undefined;
+  let resolvedModel = configuredModel;
 
   try {
     const parsed: unknown = JSON.parse(trimmed);
@@ -259,9 +322,26 @@ function parseAgyOutput(stdout: string): {
       if (typeof candidate === 'string') {
         answer = candidate.trim();
       }
+      if (typeof obj.model === 'string' && obj.model.trim().length > 0) {
+        resolvedModel = obj.model.trim();
+      }
+      if (
+        typeof obj.total_cost_usd === 'number' &&
+        Number.isFinite(obj.total_cost_usd)
+      ) {
+        reportedCostUsd = obj.total_cost_usd;
+      }
       if (typeof obj.usage === 'object' && obj.usage !== null) {
         const u = obj.usage as Record<string, unknown>;
-        if (typeof u.input_tokens === 'number') inputTokens = u.input_tokens;
+        const rawIn = typeof u.input_tokens === 'number' ? u.input_tokens : 0;
+        const cachedIn =
+          typeof u.cache_read_tokens === 'number'
+            ? u.cache_read_tokens
+            : typeof u.cache_read_input_tokens === 'number'
+              ? u.cache_read_input_tokens
+              : 0;
+        inputTokens = Math.max(0, rawIn - cachedIn);
+        cacheReadInputTokens = cachedIn;
         if (typeof u.output_tokens === 'number') outputTokens = u.output_tokens;
       }
     }
@@ -271,8 +351,24 @@ function parseAgyOutput(stdout: string): {
 
   return {
     answer,
-    usage: { inputTokens, outputTokens },
+    usage: {
+      inputTokens,
+      outputTokens,
+      ...(cacheReadInputTokens > 0 ? { cacheReadInputTokens } : {}),
+    },
+    ...(reportedCostUsd !== undefined ? { reportedCostUsd } : {}),
+    ...(resolvedModel ? { resolvedModel } : {}),
   };
+}
+
+async function detectCodexDefaultModel(realCodexDir: string): Promise<string | undefined> {
+  try {
+    const raw = await readFile(join(realCodexDir, 'config.toml'), 'utf8');
+    const match = /^\s*model\s*=\s*"([^"]+)"/m.exec(raw);
+    return match?.[1]?.trim();
+  } catch {
+    return undefined;
+  }
 }
 
 function composePrompt(context: ProviderExecutionContext): string {
@@ -347,6 +443,10 @@ async function runClaudeAdapter(params: {
   return {
     finalAnswer: parsed.answer,
     usage: parsed.usage,
+    ...(parsed.reportedCostUsd !== undefined
+      ? { reportedCostUsd: parsed.reportedCostUsd }
+      : {}),
+    ...(parsed.resolvedModel ? { resolvedModel: parsed.resolvedModel } : {}),
   };
 }
 
@@ -365,8 +465,12 @@ async function runCodexAdapter(params: {
   await mkdir(codexHome, { recursive: true });
   await copyIfFile(join(realCodex, 'auth.json'), join(codexHome, 'auth.json'));
 
+  const detectedModel =
+    params.model ?? (await detectCodexDefaultModel(realCodex));
+
   const tokenEnvVar = 'MCP_EVAL_GATE_BRIDGE_TOKEN';
   const toml = [
+    ...(detectedModel ? [`model = "${detectedModel}"`] : []),
     'approval_policy = "never"',
     '',
     '[features]',
@@ -413,7 +517,7 @@ async function runCodexAdapter(params: {
     // Fall back to stdout JSONL parsing.
   }
 
-  const parsed = parseCodexOutput(res.stdout, lastMessageText);
+  const parsed = parseCodexOutput(res.stdout, lastMessageText, detectedModel);
   if (res.exitCode !== 0 && !parsed.answer) {
     throw new Error(
       `codex CLI exited with code ${res.exitCode}: ${res.stderr.slice(0, 400)}`,
@@ -422,6 +526,7 @@ async function runCodexAdapter(params: {
   return {
     finalAnswer: parsed.answer,
     usage: parsed.usage,
+    ...(parsed.resolvedModel ? { resolvedModel: parsed.resolvedModel } : {}),
   };
 }
 
@@ -493,7 +598,7 @@ async function runAgyAdapter(params: {
     timeoutMs: (params.timeoutSeconds + 20) * 1000,
   });
 
-  const parsed = parseAgyOutput(res.stdout);
+  const parsed = parseAgyOutput(res.stdout, params.model);
   if (res.exitCode !== 0 && !parsed.answer) {
     throw new Error(
       `agy CLI exited with code ${res.exitCode}: ${res.stderr.slice(0, 400)}`,
@@ -502,6 +607,10 @@ async function runAgyAdapter(params: {
   return {
     finalAnswer: parsed.answer,
     usage: parsed.usage,
+    ...(parsed.reportedCostUsd !== undefined
+      ? { reportedCostUsd: parsed.reportedCostUsd }
+      : {}),
+    ...(parsed.resolvedModel ? { resolvedModel: parsed.resolvedModel } : {}),
   };
 }
 
